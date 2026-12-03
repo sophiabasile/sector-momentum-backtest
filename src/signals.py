@@ -37,7 +37,20 @@ def momentum_12_1(monthly: pd.DataFrame) -> pd.DataFrame:
     a real price at both t-12 and t-1. That is our "enough history" rule,
     and it comes from the data itself instead of a hand-coded launch date.
     """
-    return monthly.shift(1) / monthly.shift(12) - 1
+    return momentum(monthly, lookback=12, skip=1)
+
+
+def momentum(monthly: pd.DataFrame, lookback: int = 12, skip: int = 1) -> pd.DataFrame:
+    """Trailing return from `lookback` months ago to `skip` months ago.
+
+    At month-end t: price[t-skip] / price[t-lookback] - 1. The same
+    convention as 12-1 above, so "6-1" is price[t-1] / price[t-6] - 1,
+    i.e. 5 monthly returns (months t-5 .. t-1). Used by the robustness
+    checks to vary the lookback; momentum_12_1 is the lookback=12 case.
+    """
+    if not 0 <= skip < lookback:
+        raise ValueError(f"Need 0 <= skip < lookback, got skip={skip}, lookback={lookback}")
+    return monthly.shift(skip) / monthly.shift(lookback) - 1
 
 
 def top_n_weights(momentum: pd.DataFrame, n: int = TOP_N) -> pd.DataFrame:

@@ -144,6 +144,21 @@ def test_hit_rate_ties_are_misses():
     assert metrics.hit_rate(r, r) == 0.0
 
 
+def test_annual_returns_compound_within_year():
+    # 2023: 1.10 * 1.10 - 1 = 21%. 2024: -5%.
+    idx = pd.to_datetime(["2023-03-01", "2023-09-01", "2024-06-01"])
+    yearly = metrics.annual_returns(pd.Series([0.10, 0.10, -0.05], index=idx))
+    assert list(yearly.index) == [2023, 2024]
+    assert yearly.loc[2023] == pytest.approx(0.21)
+    assert yearly.loc[2024] == pytest.approx(-0.05)
+
+
+def test_drawdown_series():
+    # Equity 1.25, 1.00, 1.50: drawdowns 0, 1.00/1.25 - 1 = -20%, 0.
+    r = series([0.25, -0.20, 0.50])
+    assert list(metrics.drawdown_series(r)) == pytest.approx([0.0, -0.20, 0.0])
+
+
 # --- Summary ----------------------------------------------------------------
 
 def test_summary_table():

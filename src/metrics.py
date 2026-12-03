@@ -24,6 +24,15 @@ def _years(returns: pd.Series, periods_per_year: int) -> float:
     return len(returns) / periods_per_year
 
 
+def equity_curve(returns: pd.Series) -> pd.Series:
+    """Growth of $1: equity_t = product of (1 + r) up to and including t.
+
+    Compounding means each period's return applies to everything earned so
+    far, so +10% then -10% ends at 1.1 * 0.9 = 0.99, not 1.00.
+    """
+    return (1 + returns).cumprod()
+
+
 def cagr(returns: pd.Series, periods_per_year: int = TRADING_DAYS) -> float:
     """Compound annual growth rate.
 
@@ -34,7 +43,7 @@ def cagr(returns: pd.Series, periods_per_year: int = TRADING_DAYS) -> float:
     the same number of years. Example: $1 -> $1.21 in 2 years is 10%/yr,
     because 1.10 * 1.10 = 1.21.
     """
-    ending_value = (1 + returns).prod()
+    ending_value = equity_curve(returns).iloc[-1]
     return ending_value ** (1 / _years(returns, periods_per_year)) - 1
 
 
@@ -73,6 +82,20 @@ def sharpe_ratio(
     return excess.mean() / excess.std(ddof=1) * np.sqrt(periods_per_year)
 
 
+def drawdown_series(returns: pd.Series) -> pd.Series:
+    """Percentage below the previous high, on every date.
+
+    high_water_mark_t = max(1, highest equity so far)
+    drawdown_t = equity_t / high_water_mark_t - 1   (0 at a new high, else < 0)
+
+    The high-water mark starts at 1 (the starting capital), so a loss on
+    the very first day already counts as a drawdown.
+    """
+    equity = equity_curve(returns)
+    high_water_mark = equity.cummax().clip(lower=1.0)
+    return equity / high_water_mark - 1
+
+
 class Drawdown(NamedTuple):
     """Largest peak-to-trough loss, and when it happened."""
 
@@ -84,13 +107,7 @@ class Drawdown(NamedTuple):
 def max_drawdown(returns: pd.Series) -> Drawdown:
     """Largest fall from a previous high in the growth-of-$1 curve.
 
-    equity_t = product of (1 + r) up to t
-    high_water_mark_t = max(1, highest equity so far)
-    drawdown_t = equity_t / high_water_mark_t - 1   (0 at a new high, else < 0)
-    max drawdown = the most negative drawdown_t
-
-    The high-water mark starts at 1 (the starting capital), so a loss on
-    the very first day already counts as a drawdown.
+    max drawdown = the most negative value of drawdown_series (see there).
 
     trough = date of the worst drawdown.
     peak = last date before the trough where equity was at its high-water
@@ -98,10 +115,7 @@ def max_drawdown(returns: pd.Series) -> Drawdown:
     new high before the trough), there is no such date and we return the
     first date of the series.
     """
-    equity = (1 + returns).cumprod()
-    high_water_mark = equity.cummax().clip(lower=1.0)
-    drawdown = equity / high_water_mark - 1
-
+    drawdown = drawdown_series(returns)
     trough = drawdown.idxmin()
     at_high = drawdown.loc[:trough] == 0
     peak = at_high[at_high].index[-1] if at_high.any() else returns.index[0]
@@ -143,6 +157,17 @@ def monthly_returns(returns: pd.Series) -> pd.Series:
     month return = product of (1 + daily r) within the month - 1
     """
     return (1 + returns).groupby(returns.index.to_period("M")).prod() - 1
+
+
+def annual_returns(returns: pd.Series) -> pd.Series:
+    """Compound daily returns into calendar-year returns, indexed by year.
+
+    year return = product of (1 + daily r) within the year - 1
+
+    The first and last years are partial if the sample starts or ends
+    mid-year; they are NOT annualised.
+    """
+    return (1 + returns).groupby(returns.index.year).prod() - 1
 
 
 def hit_rate(returns: pd.Series, benchmark_returns: pd.Series) -> float:
