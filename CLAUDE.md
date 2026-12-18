@@ -1,6 +1,6 @@
 # Sector Momentum Backtest
 
-Goal: A clean, explainable backtest of a cross-sectional momentum strategy on the 11 SPDR sector ETFs, benchmarked against SPY. 
+Goal: Backtest of a cross-sectional momentum strategy on the 11 SPDR sector ETFs, benchmarked against SPY. 
 
 Strategy: Monthly rebalance. Rank sectors by trailing 12-month return, skipping the most recent month (12-1). Go long the top 3, equal weight.
 
